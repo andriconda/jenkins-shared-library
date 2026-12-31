@@ -10,16 +10,22 @@
  * App engineers control: before-build, after-build, etc. in app repo Makefile
  */
 
-// Helper to run platform stage from shared library Makefile
-def runPlatformStage(String stageName) {
+// Helper to run an app Makefile hook in an isolated per-job container
+def runAppHook(String target, String buildImage) {
+    isolatedRun(command: "make ${target}", image: buildImage)
+}
+
+// Helper to run platform stage from shared library Makefile in an isolated per-job container
+def runPlatformStage(String stageName, String buildImage) {
     // Load Makefile from shared library resources
     def makefileContent = libraryResource "stages/${stageName.toLowerCase()}/Makefile"
     
-    // Write to temporary file
+    // Write to temporary file (remove first so a symlink from the app repo cannot redirect the write)
+    sh "rm -f .platform-${stageName}.mk"
     writeFile file: ".platform-${stageName}.mk", text: makefileContent
     
     // Execute
-    sh "make -f .platform-${stageName}.mk run"
+    isolatedRun(command: "make -f .platform-${stageName}.mk run", image: buildImage)
     
     // Cleanup
     sh "rm -f .platform-${stageName}.mk"
@@ -30,15 +36,11 @@ def call(Map config = [:]) {
     def gitUrl = config.gitUrl ?: error("gitUrl is required")
     def gitBranch = config.gitBranch ?: 'main'
     
-    // Optional: Maven tool configuration
-    def mavenTool = config.mavenTool ?: 'Maven'
+    // Optional: image for hooks and platform stages (needs make + toolchain); null = platform default
+    def buildImage = config.buildImage
     
     pipeline {
         agent any
-        
-        tools {
-            maven "${mavenTool}"
-        }
         
         stages {
             stage('Setup') {
@@ -49,16 +51,6 @@ def call(Map config = [:]) {
                         // Checkout application code
                         echo "Checking out ${gitBranch} from ${gitUrl}"
                         git branch: gitBranch, url: gitUrl
-                        
-                        // Check if make is available
-                        env.MAKE_AVAILABLE = sh(
-                            script: 'command -v make >/dev/null 2>&1',
-                            returnStatus: true
-                        ) == 0 ? 'true' : 'false'
-                        
-                        if (env.MAKE_AVAILABLE != 'true') {
-                            error("ERROR: 'make' command not found. Please install make in Jenkins environment.")
-                        }
                         
                         // Check if app has Makefile for hooks
                         env.APP_MAKEFILE_EXISTS = fileExists('Makefile') ? 'true' : 'false'
@@ -82,7 +74,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== Before Build Hook (App) ==="
-                        sh 'make before-build'
+                        runAppHook('before-build', buildImage)
                     }
                 }
             }
@@ -91,7 +83,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== Build Stage (Platform Mandatory) ==="
-                        runPlatformStage('Build')
+                        runPlatformStage('Build', buildImage)
                     }
                 }
             }
@@ -106,7 +98,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== After Build Hook (App) ==="
-                        sh 'make after-build'
+                        runAppHook('after-build', buildImage)
                     }
                 }
             }
@@ -121,7 +113,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== Before Test Hook (App) ==="
-                        sh 'make before-test'
+                        runAppHook('before-test', buildImage)
                     }
                 }
             }
@@ -130,7 +122,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== Test Stage (Platform Mandatory) ==="
-                        runPlatformStage('Test')
+                        runPlatformStage('Test', buildImage)
                     }
                 }
             }
@@ -145,7 +137,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== After Test Hook (App) ==="
-                        sh 'make after-test'
+                        runAppHook('after-test', buildImage)
                     }
                 }
             }
@@ -160,7 +152,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== Before Security Hook (App) ==="
-                        sh 'make before-security'
+                        runAppHook('before-security', buildImage)
                     }
                 }
             }
@@ -169,7 +161,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== Security Scan Stage (Platform Mandatory) ==="
-                        runPlatformStage('Security')
+                        runPlatformStage('Security', buildImage)
                     }
                 }
             }
@@ -184,7 +176,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== After Security Hook (App) ==="
-                        sh 'make after-security'
+                        runAppHook('after-security', buildImage)
                     }
                 }
             }
@@ -199,7 +191,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== Before Package Hook (App) ==="
-                        sh 'make before-package'
+                        runAppHook('before-package', buildImage)
                     }
                 }
             }
@@ -208,7 +200,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== Package Stage (Platform Mandatory) ==="
-                        runPlatformStage('Package')
+                        runPlatformStage('Package', buildImage)
                     }
                 }
             }
@@ -223,7 +215,7 @@ def call(Map config = [:]) {
                 steps {
                     script {
                         echo "=== After Package Hook (App) ==="
-                        sh 'make after-package'
+                        runAppHook('after-package', buildImage)
                     }
                 }
             }

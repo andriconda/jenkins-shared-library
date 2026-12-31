@@ -1,0 +1,32 @@
+isolatedRun
+
+Runs a shell command in a throwaway container that can only see the job
+workspace. Used by mavenBuild, makefilePipeline and standardPipeline for
+every app hook, platform stage and Maven build.
+
+Usage:
+------
+isolatedRun(command: 'make before-build')
+isolatedRun(command: 'mvn -B package', image: 'registry/build@sha256:...', env: [FOO: 'bar'])
+
+Parameters:
+-----------
+- command: Shell command to run (required)
+- image: Image reference (default: platform image built from
+  resources/isolated-runner/Dockerfile: JDK 17 + Maven + make)
+- env: Map of extra environment variables (names must match
+  [A-Za-z_][A-Za-z0-9_]*; HOME, MAVEN_OPTS, WORKSPACE are reserved)
+
+Isolation:
+----------
+- Only the workspace is bind-mounted (same path); no Docker socket, no $HOME,
+  no --volumes-from
+- Runs as the agent uid/gid, --cap-drop ALL, --security-opt no-new-privileges
+- HOME=$WORKSPACE/.isolated-run/home
+- MAVEN_OPTS=-Dmaven.repo.local=$WORKSPACE/.m2/repository (per-job cache)
+- No caller-supplied docker flags
+
+Requirements:
+-------------
+The agent needs the Docker CLI, and the Docker host must be able to
+bind-mount the agent workspace at the same path.

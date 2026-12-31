@@ -12,7 +12,6 @@ mavenBuild(
     gitBranch: 'main',
     mavenGoals: 'clean package',
     skipTests: true,
-    mavenTool: 'Maven',
     cleanCache: true
 )
 
@@ -22,8 +21,12 @@ Parameters:
 - gitBranch: Git branch to checkout (default: 'main')
 - mavenGoals: Maven goals to execute (default: 'clean package')
 - skipTests: Skip tests during build (default: true)
-- mavenTool: Name of Maven tool in Jenkins (default: 'Maven')
-- cleanCache: Clean build artifacts and Maven cache before build (default: true)
+- buildImage: Image for hooks and the Maven build; must provide make
+  (default: platform image from resources/isolated-runner/Dockerfile)
+- cleanCache: Clean build artifacts and the job's Maven cache before build (default: true)
+
+Hooks and the Maven build run via isolatedRun: a per-job container that
+mounts only the workspace and uses -Dmaven.repo.local=$WORKSPACE/.m2/repository.
 
 Custom Stages via Makefile:
 ----------------------------

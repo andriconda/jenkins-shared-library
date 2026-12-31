@@ -18,7 +18,6 @@ mavenBuild(
     gitBranch: 'main',
     mavenGoals: 'clean package',
     skipTests: true,
-    mavenTool: 'Maven',
     cleanCache: true
 )
 ```
@@ -31,8 +30,21 @@ mavenBuild(
 | `gitBranch` | String | `'main'` | Git branch to checkout |
 | `mavenGoals` | String | `'clean package'` | Maven goals to execute |
 | `skipTests` | Boolean | `true` | Skip tests during build |
-| `mavenTool` | String | `'Maven'` | Name of Maven tool configured in Jenkins |
-| `cleanCache` | Boolean | `true` | Clean build artifacts and Maven cache before build |
+| `buildImage` | String | platform default | Image for hooks and the Maven build (must provide `make`); default is built from `resources/isolated-runner/Dockerfile` |
+| `cleanCache` | Boolean | `true` | Clean build artifacts and the job's Maven cache before build |
+
+`mavenTool` is no longer used: Maven comes from `buildImage`.
+
+## Isolated execution (`isolatedRun`)
+
+`mavenBuild`, `makefilePipeline` and `standardPipeline` run every Makefile hook, platform stage and Maven build through `isolatedRun`, never directly on the agent:
+
+- A throwaway `docker run --rm` container that mounts **only the job workspace** (no Docker socket, no `$HOME`, no other workspaces, no `--volumes-from`).
+- Runs as the agent's uid/gid with `--cap-drop ALL` and `no-new-privileges`.
+- `HOME` and the Maven repository are per job: `-Dmaven.repo.local=$WORKSPACE/.m2/repository`, removed by `cleanWs()`.
+- App config cannot pass docker flags. `standardPipeline`'s `containerArgs` only accepts `-e NAME=VALUE`; anything else (`--privileged`, `-u`, `-v`, `--mount`, `--cap-add`, `--pid`, `--network`, ...) fails the pipeline.
+
+Agents need the Docker CLI, and the Docker host must be able to bind-mount the agent workspace at the same path (see `DOCKER_IN_JENKINS.md`).
 
 ## Setup in Jenkins
 
@@ -118,6 +130,8 @@ jenkins-shared-library/
 ├── README.md
 ├── vars/
 │   ├── mavenBuild.groovy   # Maven build pipeline
-│   └── mavenBuild.txt      # Documentation
-└── resources/              # Shared resources (optional)
+│   ├── mavenBuild.txt      # Documentation
+│   └── isolatedRun.groovy  # Runs a command in a per-job container
+└── resources/
+    └── isolated-runner/Dockerfile  # Default isolatedRun image
 ```

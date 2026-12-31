@@ -1,7 +1,7 @@
 #!/usr/bin/env groovy
 
-// Helper function to run Makefile hooks
-def runMakefileHook(String hookName, boolean makeAvailable) {
+// Helper function to run Makefile hooks in an isolated per-job container
+def runMakefileHook(String hookName, String buildImage) {
     // Check if the target exists in Makefile
     def hasTarget = sh(
         script: "grep -q '^${hookName}:' Makefile",
@@ -10,7 +10,7 @@ def runMakefileHook(String hookName, boolean makeAvailable) {
     
     if (hasTarget) {
         echo "Running ${hookName} hook from Makefile"
-        sh "make ${hookName}"
+        isolatedRun(command: "make ${hookName}", image: buildImage)
     }
 }
 
@@ -19,36 +19,22 @@ def call(Map config = [:]) {
     def gitBranch = config.gitBranch ?: 'main'
     def mavenGoals = config.mavenGoals ?: 'clean package'
     def skipTests = config.skipTests ?: true
-    def mavenTool = config.mavenTool ?: 'Maven'
+    def buildImage = config.buildImage // null = platform default image (JDK 17 + Maven + make)
     def cleanCache = config.cleanCache ?: true
     def customStages = config.customStages ?: [:] // Map of stage name to make target
     
     pipeline {
         agent any
         
-        tools {
-            maven "${mavenTool}"
-        }
-        
         stages {
             stage('Setup Hooks') {
                 steps {
                     script {
-                        // Check once if Makefile exists and make is available
+                        // Hooks run in an isolated container that provides make, so only the Makefile is required
                         env.MAKEFILE_EXISTS = fileExists('Makefile') ? 'true' : 'false'
                         
                         if (env.MAKEFILE_EXISTS == 'true') {
-                            env.MAKE_AVAILABLE = sh(
-                                script: 'command -v make >/dev/null 2>&1',
-                                returnStatus: true
-                            ) == 0 ? 'true' : 'false'
-                            
-                            if (env.MAKE_AVAILABLE == 'false') {
-                                echo "WARNING: 'make' command not found. Makefile hooks will be skipped."
-                                echo "To use Makefile hooks, install make in your Jenkins environment."
-                            } else {
-                                echo "Makefile detected. Hooks will be executed if targets exist."
-                            }
+                            echo "Makefile detected. Hooks will be executed in an isolated container if targets exist."
                         }
                     }
                 }
@@ -56,11 +42,11 @@ def call(Map config = [:]) {
             
             stage('Before Checkout') {
                 when {
-                    expression { env.MAKEFILE_EXISTS == 'true' && env.MAKE_AVAILABLE == 'true' }
+                    expression { env.MAKEFILE_EXISTS == 'true' }
                 }
                 steps {
                     script {
-                        runMakefileHook('before-checkout', true)
+                        runMakefileHook('before-checkout', buildImage)
                     }
                 }
             }
@@ -76,22 +62,22 @@ def call(Map config = [:]) {
             
             stage('After Checkout') {
                 when {
-                    expression { env.MAKEFILE_EXISTS == 'true' && env.MAKE_AVAILABLE == 'true' }
+                    expression { env.MAKEFILE_EXISTS == 'true' }
                 }
                 steps {
                     script {
-                        runMakefileHook('after-checkout', true)
+                        runMakefileHook('after-checkout', buildImage)
                     }
                 }
             }
             
             stage('Before Clean Cache') {
                 when {
-                    expression { cleanCache == true && env.MAKEFILE_EXISTS == 'true' && env.MAKE_AVAILABLE == 'true' }
+                    expression { cleanCache == true && env.MAKEFILE_EXISTS == 'true' }
                 }
                 steps {
                     script {
-                        runMakefileHook('before-clean', true)
+                        runMakefileHook('before-clean', buildImage)
                     }
                 }
             }
@@ -102,43 +88,43 @@ def call(Map config = [:]) {
                 }
                 steps {
                     script {
-                        echo "Cleaning build artifacts and Maven cache"
-                        sh '''
+                        echo "Cleaning build artifacts and per-job Maven cache"
+                        // Runs in the isolated container so a planted symlink cannot reach host paths
+                        isolatedRun(command: '''
                             # Remove target directory
                             if [ -d "target" ]; then
                                 echo "Removing target directory..."
                                 rm -rf target
                             fi
                             
-                            # Clean Maven local repository cache for this project
-                            if [ -d "$HOME/.m2/repository" ]; then
+                            # Remove this job's Maven repository to force fresh downloads
+                            if [ -d ".m2/repository" ]; then
                                 echo "Cleaning Maven cache..."
-                                # This removes cached artifacts to force fresh downloads
-                                mvn dependency:purge-local-repository -DreResolve=false || true
+                                rm -rf .m2/repository
                             fi
-                        '''
+                        ''', image: buildImage)
                     }
                 }
             }
             
             stage('After Clean Cache') {
                 when {
-                    expression { cleanCache == true && env.MAKEFILE_EXISTS == 'true' && env.MAKE_AVAILABLE == 'true' }
+                    expression { cleanCache == true && env.MAKEFILE_EXISTS == 'true' }
                 }
                 steps {
                     script {
-                        runMakefileHook('after-clean', true)
+                        runMakefileHook('after-clean', buildImage)
                     }
                 }
             }
             
             stage('Before Build') {
                 when {
-                    expression { env.MAKEFILE_EXISTS == 'true' && env.MAKE_AVAILABLE == 'true' }
+                    expression { env.MAKEFILE_EXISTS == 'true' }
                 }
                 steps {
                     script {
-                        runMakefileHook('before-build', true)
+                        runMakefileHook('before-build', buildImage)
                     }
                 }
             }
@@ -153,29 +139,29 @@ def call(Map config = [:]) {
                         mvnCommand += " ${mavenGoals}"
                         
                         echo "Executing: ${mvnCommand}"
-                        sh mvnCommand
+                        isolatedRun(command: mvnCommand, image: buildImage)
                     }
                 }
             }
             
             stage('After Build') {
                 when {
-                    expression { env.MAKEFILE_EXISTS == 'true' && env.MAKE_AVAILABLE == 'true' }
+                    expression { env.MAKEFILE_EXISTS == 'true' }
                 }
                 steps {
                     script {
-                        runMakefileHook('after-build', true)
+                        runMakefileHook('after-build', buildImage)
                     }
                 }
             }
             
             stage('Before Archive') {
                 when {
-                    expression { env.MAKEFILE_EXISTS == 'true' && env.MAKE_AVAILABLE == 'true' }
+                    expression { env.MAKEFILE_EXISTS == 'true' }
                 }
                 steps {
                     script {
-                        runMakefileHook('before-archive', true)
+                        runMakefileHook('before-archive', buildImage)
                     }
                 }
             }
@@ -191,11 +177,11 @@ def call(Map config = [:]) {
             
             stage('After Archive') {
                 when {
-                    expression { env.MAKEFILE_EXISTS == 'true' && env.MAKE_AVAILABLE == 'true' }
+                    expression { env.MAKEFILE_EXISTS == 'true' }
                 }
                 steps {
                     script {
-                        runMakefileHook('after-archive', true)
+                        runMakefileHook('after-archive', buildImage)
                     }
                 }
             }
