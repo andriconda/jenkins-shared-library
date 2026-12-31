@@ -76,6 +76,14 @@ def runCustomStage(String stageName, Map stageConfig, String defaultImage, Strin
     }
 }
 
+// Per-job Maven cache volume, derived on the platform side so apps cannot share,
+// poison or inject flags through it.
+@NonCPS
+def mavenCacheVolumeFor(String jobName) {
+    def digest = java.security.MessageDigest.getInstance('SHA-256').digest(jobName.getBytes('UTF-8'))
+    return 'maven-repo-' + digest.encodeHex().toString().take(32)
+}
+
 // Helper to create custom stages dynamically
 def createCustomStages(String afterStage, Map customStages, String defaultImage, String cacheVolume) {
     def stages = [:]
@@ -103,8 +111,17 @@ def call(Map config = [:]) {
     // Optional: Custom stages (app controlled)
     def customStages = config.customStages ?: [:]
     
-    // Maven cache volume
-    def mavenCache = config.mavenCache ?: 'maven-repo'
+    // Maven cache volume (platform controlled, one per job)
+    if (config.mavenCache) {
+        if (!(config.mavenCache.toString() ==~ /^[A-Za-z0-9][A-Za-z0-9_.-]*$/)) {
+            error("Invalid mavenCache value; it must match ^[A-Za-z0-9][A-Za-z0-9_.-]*\$")
+        }
+        echo "WARNING: 'mavenCache' is deprecated and ignored; the Maven cache volume is derived per job"
+    }
+    if (!env.JOB_NAME) {
+        error("JOB_NAME is not set; cannot derive a per-job Maven cache volume")
+    }
+    def mavenCache = mavenCacheVolumeFor(env.JOB_NAME)
     
     pipeline {
         agent any
