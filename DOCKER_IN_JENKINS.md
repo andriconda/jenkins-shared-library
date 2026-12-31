@@ -79,6 +79,23 @@ docker run -d -p 8080:8080 \
   jenkins-with-docker
 ```
 
+## Workspace Path Requirement (isolatedRun)
+
+`mavenBuild`, `makefilePipeline` and `standardPipeline` run hooks and builds with `isolatedRun`, which bind-mounts **only the job workspace** into a throwaway container at the same path (`-v $WORKSPACE:$WORKSPACE`). It deliberately does not use `--volumes-from`, which would expose all of `JENKINS_HOME` (other workspaces, credentials) to app code.
+
+When Jenkins itself runs in a container, the workspace path must exist at the same path on the Docker host. Use a bind mount with identical paths instead of a named volume:
+
+```bash
+docker run -d \
+  --name jenkins \
+  -p 8080:8080 \
+  -v /var/jenkins_home:/var/jenkins_home \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  jenkins/jenkins:lts
+```
+
+If the path is not visible, the stage fails with `isolatedRun: workspace is not visible in the container`.
+
 ## Troubleshooting
 
 ### Permission denied

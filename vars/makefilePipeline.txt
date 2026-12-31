@@ -10,15 +10,19 @@ Usage:
 
 makefilePipeline(
     gitUrl: 'https://github.com/your-org/your-repo.git',
-    gitBranch: 'main',
-    mavenTool: 'Maven'
+    gitBranch: 'main'
 )
 
 Parameters:
 -----------
 - gitUrl: Git repository URL (required)
 - gitBranch: Git branch to checkout (default: 'main')
-- mavenTool: Name of Maven tool in Jenkins (default: 'Maven')
+- buildImage: Image for hooks and platform stages; must provide make and the
+  project toolchain (default: platform image from
+  resources/isolated-runner/Dockerfile: JDK 17 + Maven + make)
+
+Hooks and platform stages run via isolatedRun: a per-job container that
+mounts only the workspace and uses -Dmaven.repo.local=$WORKSPACE/.m2/repository.
 
 Mandatory Stages (Platform Controlled):
 ----------------------------------------

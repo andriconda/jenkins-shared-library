@@ -10,43 +10,57 @@
  * 3. Simple configuration parameters
  */
 
-// Execute a stage using Makefile or container
-def executeStage(String stageName, String makeTarget, Map config) {
-    def container = config.containers?.get(stageName)
-    def containerArgs = config.containerArgs?.get(stageName) ?: ''
-    
-    if (container) {
-        // Run in specified container
-        echo "Running ${stageName} in container: ${container}"
-        docker.image(container).inside(containerArgs) {
-            if (env.MAKE_AVAILABLE == 'true') {
-                def hasTarget = sh(
-                    script: "grep -q '^${makeTarget}:' Makefile",
-                    returnStatus: true
-                ) == 0
-                
-                if (hasTarget) {
-                    sh "make ${makeTarget}"
-                } else {
-                    echo "No '${makeTarget}' target in Makefile, skipping"
-                }
-            }
-        }
-    } else if (env.MAKE_AVAILABLE == 'true') {
-        // Run via Makefile on host
-        def hasTarget = sh(
-            script: "grep -q '^${makeTarget}:' Makefile",
-            returnStatus: true
-        ) == 0
-        
-        if (hasTarget) {
-            echo "Running ${stageName} via Makefile target: ${makeTarget}"
-            sh "make ${makeTarget}"
+// Only '-e NAME=VALUE' / '--env NAME=VALUE' are accepted; any other docker flag
+// (--privileged, -u, -v, --mount, --cap-add, --pid, --network, ...) fails the pipeline.
+def parseContainerArgs(String stageName, String containerArgs) {
+    def containerEnv = [:]
+    def tokens = containerArgs?.trim() ? (containerArgs.trim().split(/\s+/) as List) : []
+    int i = 0
+    while (i < tokens.size()) {
+        String token = tokens[i]
+        String assignment = null
+        if (token == '-e' || token == '--env') {
+            assignment = (i + 1 < tokens.size()) ? tokens[i + 1] : null
+            i += 2
+        } else if (token.startsWith('--env=')) {
+            assignment = token.substring('--env='.length())
+            i += 1
         } else {
-            echo "No '${makeTarget}' target in Makefile, skipping ${stageName}"
+            error("containerArgs for '${stageName}': '${token}' is not allowed; only '-e NAME=VALUE' is supported")
         }
-    } else {
-        echo "WARNING: Neither container nor make available for ${stageName}, skipping"
+        int eq = assignment ? assignment.indexOf('=') : -1
+        if (eq <= 0) {
+            error("containerArgs for '${stageName}': expected NAME=VALUE after '${token}'")
+        }
+        containerEnv[assignment.substring(0, eq)] = assignment.substring(eq + 1)
+    }
+    return containerEnv
+}
+
+// Run a Makefile target (if present) in an isolated per-job container
+def runMakeTarget(String makeTarget, String image, Map containerEnv = [:]) {
+    if (env.MAKEFILE_EXISTS != 'true') {
+        return false
+    }
+    def hasTarget = sh(
+        script: "grep -q '^${makeTarget}:' Makefile",
+        returnStatus: true
+    ) == 0
+    if (!hasTarget) {
+        return false
+    }
+    isolatedRun(command: "make ${makeTarget}", image: image, env: containerEnv)
+    return true
+}
+
+// Execute a stage via its Makefile target in the stage's container (or the platform default image)
+def executeStage(String stageName, String makeTarget, Map config) {
+    def container = config.containers?.get(stageName) ?: config.buildImage
+    def containerEnv = parseContainerArgs(stageName, config.containerArgs?.get(stageName) ?: '')
+    
+    echo "Running ${stageName} via Makefile target '${makeTarget}' in container: ${container ?: 'platform default'}"
+    if (!runMakeTarget(makeTarget, container, containerEnv)) {
+        echo "No '${makeTarget}' target in Makefile, skipping ${stageName}"
     }
 }
 
@@ -58,6 +72,10 @@ def call(Map config = [:]) {
     // Optional: containers for each stage
     def containers = config.containers ?: [:]
     def containerArgs = config.containerArgs ?: [:]
+    def buildImage = config.buildImage // null = platform default image (JDK 17 + Maven + make)
+    
+    // Fail fast on disallowed container flags
+    containerArgs.each { stageName, args -> parseContainerArgs(stageName.toString(), args?.toString()) }
     
     pipeline {
         agent any
@@ -69,23 +87,13 @@ def call(Map config = [:]) {
                     script {
                         echo "=== Platform Pipeline Setup ==="
                         
-                        // Check Makefile and make availability
+                        // Check Makefile (make runs inside the isolated container, not on the agent)
                         env.MAKEFILE_EXISTS = fileExists('Makefile') ? 'true' : 'false'
-                        env.MAKE_AVAILABLE = 'false'
                         
                         if (env.MAKEFILE_EXISTS == 'true') {
-                            env.MAKE_AVAILABLE = sh(
-                                script: 'command -v make >/dev/null 2>&1',
-                                returnStatus: true
-                            ) == 0 ? 'true' : 'false'
-                            
-                            if (env.MAKE_AVAILABLE == 'true') {
-                                echo "✓ Makefile detected and make is available"
-                            } else {
-                                echo "⚠ Makefile found but make command not available"
-                            }
+                            echo "✓ Makefile detected - targets run in isolated containers"
                         } else {
-                            echo "⚠ No Makefile found - stages will use containers only"
+                            echo "⚠ No Makefile found - stages will be skipped"
                         }
                         
                         // Checkout code
@@ -93,15 +101,7 @@ def call(Map config = [:]) {
                         git branch: gitBranch, url: gitUrl
                         
                         // Run post-checkout hook if exists
-                        if (env.MAKE_AVAILABLE == 'true') {
-                            def hasCheckout = sh(
-                                script: "grep -q '^post-checkout:' Makefile",
-                                returnStatus: true
-                            ) == 0
-                            if (hasCheckout) {
-                                sh 'make post-checkout'
-                            }
-                        }
+                        runMakeTarget('post-checkout', buildImage)
                     }
                 }
             }
@@ -158,7 +158,7 @@ def call(Map config = [:]) {
             stage('Deploy') {
                 when {
                     expression { 
-                        env.MAKE_AVAILABLE == 'true' && 
+                        env.MAKEFILE_EXISTS == 'true' && 
                         sh(script: "grep -q '^deploy:' Makefile", returnStatus: true) == 0 
                     }
                 }
@@ -175,42 +175,18 @@ def call(Map config = [:]) {
             success {
                 script {
                     echo "✓ Pipeline completed successfully!"
-                    if (env.MAKE_AVAILABLE == 'true') {
-                        def hasSuccess = sh(
-                            script: "grep -q '^on-success:' Makefile",
-                            returnStatus: true
-                        ) == 0
-                        if (hasSuccess) {
-                            sh 'make on-success'
-                        }
-                    }
+                    runMakeTarget('on-success', buildImage)
                 }
             }
             failure {
                 script {
                     echo "✗ Pipeline failed!"
-                    if (env.MAKE_AVAILABLE == 'true') {
-                        def hasFailure = sh(
-                            script: "grep -q '^on-failure:' Makefile",
-                            returnStatus: true
-                        ) == 0
-                        if (hasFailure) {
-                            sh 'make on-failure'
-                        }
-                    }
+                    runMakeTarget('on-failure', buildImage)
                 }
             }
             always {
                 script {
-                    if (env.MAKE_AVAILABLE == 'true') {
-                        def hasCleanup = sh(
-                            script: "grep -q '^cleanup:' Makefile",
-                            returnStatus: true
-                        ) == 0
-                        if (hasCleanup) {
-                            sh 'make cleanup'
-                        }
-                    }
+                    runMakeTarget('cleanup', buildImage)
                     cleanWs()
                 }
             }
