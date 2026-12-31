@@ -21,7 +21,9 @@ Parameters:
 - securityImage: Container image for security stage (default: 'maven:3.9-eclipse-temurin-17')
 - packageImage: Container image for package stage (default: 'maven:3.9-eclipse-temurin-17')
 - dockerImage: Container image for docker build (default: 'docker:24-cli')
-- mavenCache: Docker volume for Maven cache (default: 'maven-repo')
+- mavenCache: DEPRECATED and ignored. Each job gets its own Maven cache volume,
+  'maven-repo-<sha256(JOB_NAME), first 32 hex chars>', mounted at /root/.m2.
+  A value that is not a plain volume name (^[A-Za-z0-9][A-Za-z0-9_.-]*$) fails the build.
 
 Mandatory Stages (Platform Controlled):
 ----------------------------------------
