@@ -1,61 +1,24 @@
 # Security Scan Stage
 
-## Available Modes
+## Behavior
 
-### 1. Makefile (Default - Lenient)
-**Current active:** `Makefile`
+`Makefile` fails closed: a scanner error or a finding at or above the threshold fails the stage and the pipeline.
 
-- ✅ Generates dependency tree
-- ✅ Shows helpful messages
-- ✅ Does NOT fail if plugin not configured
-- ✅ Good for gradual adoption
+| Project type | Scan | Fails when |
+|---|---|---|
+| Maven (`pom.xml`) | `org.owasp:dependency-check-maven:12.1.0:check` (no pom change needed) | any dependency CVSS >= 7, or the scan errors |
+| Gradle (`build.gradle`) | `./gradlew dependencyCheckAnalyze`, with `failBuildOnCVSS` forced to 7 by an init script | the OWASP plugin is missing, any dependency CVSS >= 7, or the scan errors |
+| Node.js (`package.json`) | `npm audit --audit-level=high` | any high/critical advisory |
+| Anything else | none | always (no supported build file) |
 
-**Behavior:**
-- If dependency-check plugin exists → runs it
-- If plugin missing → shows how to configure it, continues
-- Pipeline always succeeds
-
-### 2. Makefile.strict (Strict - Enforced)
-**Alternative:** `Makefile.strict`
-
-- ❌ FAILS if dependency-check plugin not configured
-- ✅ Enforces security scanning
-- ✅ Good for production/compliance
-
-**Behavior:**
-- If dependency-check plugin exists → runs it
-- If plugin missing → FAILS with error message
-- Pipeline fails if security scan not configured
-
-## Switching Modes
-
-### To Enable Strict Mode:
-
-```bash
-cd resources/stages/security
-mv Makefile Makefile.lenient
-mv Makefile.strict Makefile
-git add Makefile Makefile.lenient
-git commit -m "Enable strict security scanning"
-git push
-```
-
-### To Revert to Lenient Mode:
-
-```bash
-cd resources/stages/security
-mv Makefile Makefile.strict
-mv Makefile.lenient Makefile
-git add Makefile Makefile.strict
-git commit -m "Revert to lenient security scanning"
-git push
-```
+The Maven plugin version and the CVSS threshold (Maven and Gradle) are the `DEPENDENCY_CHECK_VERSION` and `FAIL_ON_CVSS` variables in `Makefile`.
+Provide an NVD API key on the agent (e.g. via `nvdApiServerId` in Maven `settings.xml`) to speed up NVD updates.
 
 ## Configuring Security Scanning in Apps
 
 ### For Maven Projects:
 
-Add to `pom.xml`:
+Optional — the stage runs the plugin without this. To run it in local builds too, add to `pom.xml`:
 
 ```xml
 <build>
@@ -63,7 +26,7 @@ Add to `pom.xml`:
         <plugin>
             <groupId>org.owasp</groupId>
             <artifactId>dependency-check-maven</artifactId>
-            <version>8.4.0</version>
+            <version>12.1.0</version>
             <executions>
                 <execution>
                     <goals>
@@ -82,7 +45,7 @@ Add to `build.gradle`:
 
 ```groovy
 plugins {
-    id 'org.owasp.dependencycheck' version '8.4.0'
+    id 'org.owasp.dependencycheck' version '12.1.0'
 }
 
 dependencyCheck {
@@ -93,9 +56,3 @@ dependencyCheck {
 ### For Node.js Projects:
 
 No configuration needed - `npm audit` is built-in.
-
-## Recommendation
-
-**Start with lenient mode** (current default) to allow teams to adopt gradually.
-
-**Switch to strict mode** once all projects have configured security scanning.
