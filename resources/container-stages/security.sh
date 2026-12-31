@@ -45,6 +45,7 @@ rootProject {
             project.pluginManager.apply(org.owasp.dependencycheck.gradle.DependencyCheckPlugin)
         }
         project.dependencyCheck {
+            skip = false
             failBuildOnCVSS = ${FAIL_CVSS}F
             nvd { apiKey = System.getenv('NVD_API_KEY') }
         }
@@ -53,7 +54,7 @@ rootProject {
 GRADLE
 
     echo "Running OWASP dependency-check (failBuildOnCVSS=${FAIL_CVSS})..."
-    ./gradlew --init-script "$INIT_SCRIPT" dependencyCheckAggregate
+    ./gradlew --init-script "$INIT_SCRIPT" :dependencyCheckAggregate
 elif [ -f "package.json" ]; then
     echo "Running npm audit (audit-level=high)..."
     npm audit --audit-level=high
