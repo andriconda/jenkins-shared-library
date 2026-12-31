@@ -29,7 +29,7 @@ mavenBuild(
 |-----------|------|---------|-------------|
 | `gitUrl` | String | (required) | Git repository URL |
 | `gitBranch` | String | `'main'` | Git branch to checkout |
-| `mavenGoals` | String | `'clean package'` | Maven goals to execute |
+| `mavenGoals` | String | `'clean package'` | Maven goals to execute (letters, digits, spaces and `:._=-` only) |
 | `skipTests` | Boolean | `true` | Skip tests during build |
 | `mavenTool` | String | `'Maven'` | Name of Maven tool configured in Jenkins |
 | `cleanCache` | Boolean | `true` | Clean build artifacts and Maven cache before build |

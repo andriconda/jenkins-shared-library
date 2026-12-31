@@ -18,6 +18,9 @@ def call(Map config = [:]) {
     def gitUrl = config.gitUrl ?: ''
     def gitBranch = config.gitBranch ?: 'main'
     def mavenGoals = config.mavenGoals ?: 'clean package'
+    if (!(mavenGoals instanceof CharSequence) || !(mavenGoals.toString() ==~ /^[A-Za-z0-9:._ =-]+$/)) {
+        error("Invalid mavenGoals '${mavenGoals}': only letters, digits, spaces and ':._=-' are allowed")
+    }
     def skipTests = config.skipTests ?: true
     def mavenTool = config.mavenTool ?: 'Maven'
     def cleanCache = config.cleanCache ?: true
