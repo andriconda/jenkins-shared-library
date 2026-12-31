@@ -16,9 +16,11 @@ run:
 		echo "Running OWASP dependency-check (fail on CVSS >= $(FAIL_ON_CVSS))..."; \
 		mvn -B org.owasp:dependency-check-maven:$(DEPENDENCY_CHECK_VERSION):check -DfailBuildOnCVSS=$(FAIL_ON_CVSS); \
 		mvn -B dependency:tree > dependency-tree.txt; \
-	elif [ -f "build.gradle" ] || [ -f "build.gradle.kts" ]; then \
-		echo "Running Gradle OWASP dependency-check..."; \
-		./gradlew dependencyCheckAnalyze; \
+	elif [ -f "build.gradle" ]; then \
+		echo "Running Gradle OWASP dependency-check (fail on CVSS >= $(FAIL_ON_CVSS))..."; \
+		init=$$(mktemp); trap 'rm -f "$$init"' EXIT; \
+		printf '%s\n' "gradle.projectsEvaluated { gradle.rootProject.allprojects { p -> p.plugins.withId('org.owasp.dependencycheck') { p.dependencyCheck.failBuildOnCVSS = $(FAIL_ON_CVSS) } } }" > "$$init"; \
+		./gradlew --init-script "$$init" dependencyCheckAnalyze; \
 	elif [ -f "package.json" ]; then \
 		echo "Running npm audit..."; \
 		npm audit --audit-level=high; \
