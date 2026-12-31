@@ -94,11 +94,12 @@ def call(Map config = [:]) {
     def gitBranch = config.gitBranch ?: 'main'
     
     // FIXED container images for mandatory stages (platform controlled)
-    def PLATFORM_BUILD_IMAGE = 'maven:3.9-eclipse-temurin-17'
-    def PLATFORM_TEST_IMAGE = 'maven:3.9-eclipse-temurin-17'
-    def PLATFORM_SECURITY_IMAGE = 'maven:3.9-eclipse-temurin-17'
-    def PLATFORM_PACKAGE_IMAGE = 'maven:3.9-eclipse-temurin-17'
-    def PLATFORM_DOCKER_IMAGE = 'docker:24-cli'
+    // Pinned by digest; update tag and digest together in a reviewed change.
+    def PLATFORM_BUILD_IMAGE = 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584'
+    def PLATFORM_TEST_IMAGE = 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584'
+    def PLATFORM_SECURITY_IMAGE = 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584'
+    def PLATFORM_PACKAGE_IMAGE = 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584'
+    def PLATFORM_DOCKER_IMAGE = 'docker:24.0.9-cli@sha256:2b62f89aaab9e4df0ff843f0d9a7bbd17340a9ba7c660ba6f40b1f00b38c2a4d'
     
     // Optional: Custom stages (app controlled)
     def customStages = config.customStages ?: [:]

@@ -16,11 +16,11 @@ Parameters:
 -----------
 - gitUrl: Git repository URL (required)
 - gitBranch: Git branch to checkout (default: 'main')
-- buildImage: Container image for build stage (default: 'maven:3.9-eclipse-temurin-17')
-- testImage: Container image for test stage (default: 'maven:3.9-eclipse-temurin-17')
-- securityImage: Container image for security stage (default: 'maven:3.9-eclipse-temurin-17')
-- packageImage: Container image for package stage (default: 'maven:3.9-eclipse-temurin-17')
-- dockerImage: Container image for docker build (default: 'docker:24-cli')
+- buildImage: Container image for build stage (default: 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584')
+- testImage: Container image for test stage (default: 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584')
+- securityImage: Container image for security stage (default: 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584')
+- packageImage: Container image for package stage (default: 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584')
+- dockerImage: Container image for docker build (default: 'docker:24.0.9-cli@sha256:2b62f89aaab9e4df0ff843f0d9a7bbd17340a9ba7c660ba6f40b1f00b38c2a4d')
 - mavenCache: Docker volume for Maven cache (default: 'maven-repo')
 
 Mandatory Stages (Platform Controlled):

@@ -15,8 +15,8 @@ containerPipeline(
 **After (V2):**
 ```groovy
 // Platform defines FIXED images in the pipeline code
-def PLATFORM_BUILD_IMAGE = 'maven:3.9-eclipse-temurin-17'  // FIXED
-def PLATFORM_TEST_IMAGE = 'maven:3.9-eclipse-temurin-17'   // FIXED
+def PLATFORM_BUILD_IMAGE = 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584'  // FIXED
+def PLATFORM_TEST_IMAGE = 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584'   // FIXED
 ```
 
 **App engineers CANNOT override mandatory stage containers!**
@@ -88,11 +88,11 @@ app-repo/
 
 ### Fixed Container Images (in containerPipeline.groovy):
 ```groovy
-def PLATFORM_BUILD_IMAGE = 'maven:3.9-eclipse-temurin-17'
-def PLATFORM_TEST_IMAGE = 'maven:3.9-eclipse-temurin-17'
-def PLATFORM_SECURITY_IMAGE = 'maven:3.9-eclipse-temurin-17'
-def PLATFORM_PACKAGE_IMAGE = 'maven:3.9-eclipse-temurin-17'
-def PLATFORM_DOCKER_IMAGE = 'docker:24-cli'
+def PLATFORM_BUILD_IMAGE = 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584'
+def PLATFORM_TEST_IMAGE = 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584'
+def PLATFORM_SECURITY_IMAGE = 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584'
+def PLATFORM_PACKAGE_IMAGE = 'maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584'
+def PLATFORM_DOCKER_IMAGE = 'docker:24.0.9-cli@sha256:2b62f89aaab9e4df0ff843f0d9a7bbd17340a9ba7c660ba6f40b1f00b38c2a4d'
 ```
 
 ### Stage Scripts (in resources/container-stages/):
