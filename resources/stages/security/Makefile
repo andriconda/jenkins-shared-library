@@ -1,25 +1,29 @@
 # Platform Security Scan Stage
 # This is controlled by platform engineers
 # App engineers CANNOT modify this
+# Fails closed: any scanner error or finding at/above the threshold fails `make run`
 
 .PHONY: run
+
+DEPENDENCY_CHECK_VERSION ?= 12.1.0
+FAIL_ON_CVSS ?= 7
 
 run:
 	@echo "=== Platform Security Scan Stage ==="
 	@echo "Running security scans..."
-	@if [ -f "pom.xml" ]; then \
-		echo "Generating dependency tree..."; \
-		mvn dependency:tree > dependency-tree.txt || true; \
-		echo "Note: dependency-check plugin not configured - skipping vulnerability scan"; \
-		echo "To enable: Add org.owasp:dependency-check-maven plugin to pom.xml"; \
-	elif [ -f "build.gradle" ]; then \
-		echo "Gradle security scan..."; \
-		./gradlew dependencies || true; \
-		echo "Note: Configure OWASP dependency-check plugin for vulnerability scanning"; \
+	@set -e; \
+	if [ -f "pom.xml" ]; then \
+		echo "Running OWASP dependency-check (fail on CVSS >= $(FAIL_ON_CVSS))..."; \
+		mvn -B org.owasp:dependency-check-maven:$(DEPENDENCY_CHECK_VERSION):check -DfailBuildOnCVSS=$(FAIL_ON_CVSS); \
+		mvn -B dependency:tree > dependency-tree.txt; \
+	elif [ -f "build.gradle" ] || [ -f "build.gradle.kts" ]; then \
+		echo "Running Gradle OWASP dependency-check..."; \
+		./gradlew dependencyCheckAnalyze; \
 	elif [ -f "package.json" ]; then \
 		echo "Running npm audit..."; \
-		npm audit --audit-level=moderate || echo "npm audit found issues (non-blocking)"; \
+		npm audit --audit-level=high; \
 	else \
-		echo "Warning: No security scan available for this project type"; \
+		echo "ERROR: No supported build file found (pom.xml, build.gradle, package.json)"; \
+		exit 1; \
 	fi
-	@echo "Security scan completed"
+	@echo "Security scan completed successfully"
